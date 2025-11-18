@@ -1,4 +1,5 @@
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include "OV2640.h"
 #include "OV2640Streamer.h"
 #include "CRtspSession.h"
@@ -16,6 +17,9 @@ OV2640Streamer *streamer = NULL;
 CRtspSession *session = NULL;
 WiFiClient client;
 
+// Hostmane for mDNS
+const char* hostname = "esp32cam";
+
 // Camera will be initialized with esp32cam_aithinker_config from OV2640 library
 
 void setup() {
@@ -23,17 +27,23 @@ void setup() {
   pinMode(FLASH_PIN, OUTPUT);
   digitalWrite(FLASH_PIN, LOW);  // start off
 
+  // Set DHCP hostname so the router client list shows a friendly name
+  WiFi.setHostname(hostname);
+  
   // Connect to WiFi
   Serial.print("WiFi Connecting");
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print(".");
-  }
-  Serial.println(" Connected!");
+  }  
+  Serial.println(" ✓");
   
   // Initialize the camera
-  esp_err_t err = cam.init(esp32cam_aithinker_config);
+  auto config = esp32cam_aithinker_config;
+  config.frame_size = FRAMESIZE_VGA;
+  config.xclk_freq_hz = 20000000;
+  esp_err_t err = cam.init(config);
   if (err != ESP_OK) {
     Serial.printf("Camera init failed with error 0x%x\n", err);
     return;
@@ -43,9 +53,9 @@ void setup() {
   rtspServer.begin();
 
   Serial.println("Camera Ready!");
-  Serial.printf("RTSP stream\n   ---> rtsp://%s:%d/mjpeg/1\n", WiFi.localIP().toString().c_str(), rtspPort);
+  Serial.printf("RTSP stream --->  rtsp://%s:%d/mjpeg/1\n", WiFi.localIP().toString().c_str(), rtspPort);
   
-  for (int i = 0; i < 2; i++) { 
+  for (int i = 0; i < 1; i++) { 
     digitalWrite(FLASH_PIN, HIGH);
     delay(400);
     digitalWrite(FLASH_PIN, LOW);
@@ -54,7 +64,7 @@ void setup() {
 }
 
 void loop() {
-  uint32_t msecPerFrame = 100;
+  uint32_t msecPerFrame = 200;
   static uint32_t lastimage = millis();
 
   // If we have an active client connection, just service that until gone
